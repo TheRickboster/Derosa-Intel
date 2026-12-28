@@ -27,6 +27,14 @@ Eso no confirma los requisitos completos de Native: los datos disponibles no inc
 - La base sigue siendo Darner `v2026.12.25.01`; el patch incorpora de forma selectiva instrumentación de diagnóstico del sondeo de tarjeta que apareció en `v2026.12.27.01`. No se incorporaron los demás cambios de esa versión.
 - Los cambios añaden visibilidad para diagnosticar la compatibilidad. No demuestran que un juego arranque, no reparan un driver y no prometen más FPS. Las demás GPU mantienen su veredicto y no reciben la línea de diagnóstico Arc A750.
 
+## Mitigación para el primer crash de juego
+
+El log de la primera sesión de juego real terminó con una excepción de acceso `0xc0000005` dentro de `igd12um64xeh.dll`, durante `suspect_gpu::draw::State::dispatch`. Justo antes, el registro de memoria mostraba 7,143 MiB usados frente a un presupuesto del dispositivo de 7,080 MiB. Esto relaciona el crash con trabajo de GPU bajo presión de memoria, aunque el log por sí solo no demuestra la causa interna del controlador.
+
+El forwarder de America's Launcher aplica ahora dos valores predeterminados para esta compilación Arc A750: limita el presupuesto de memoria de tarjeta del motor a 6,144 MiB y pone `SUSPECT_RT_PARALLEL_BLAS=0` para usar la ruta de barreras RT sincronizada. Ambos valores se pueden sobreescribir: un `--card-budget` pasado por el launcher conserva prioridad y una variable `SUSPECT_RT_PARALLEL_BLAS` ya definida se respeta. El trazado por hardware sigue habilitado.
+
+Es una mitigación conservadora que requiere una nueva prueba en el mismo juego y escena; no confirma que la presión de VRAM o el modo paralelo fueran, por separado, la causa raíz. Comparar el log de la siguiente sesión, el máximo de VRAM y si vuelve a ocurrir la excepción.
+
 ## Matriz de validación
 
 No se ejecutó el juego ni se simularon mediciones. Toda prueba con el launcher y el juego queda pendiente.
