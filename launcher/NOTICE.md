@@ -56,14 +56,14 @@ and "Suspect" where Darner's stood); the look of its windows and menus, its icon
 of its program and of its log files; its version number, which is Suspect's own; a start without a window of its own for the work before the game, which this
 launcher shows in its own window instead; and it does not ask Darner's site for new versions. Its switches have
 our name (`SUSPECT_NATIVE_*`, `DARNER_*` in Darner and in our 3.0.0), and so do the packages it is made of and the parts it writes
-beside itself. The vibration of the pads is as Darner put it right in its v2026.12.26.01. It is our build and not a release of Darner's: Darner's authors did not
+beside itself. The vibration of the pads is as Darner put it right in its v2026.12.26.01. It also has isolated `native-card` diagnostics for the Intel Arc A750, keyed to DXGI vendor/device `0x8086:0x56A1`; the render path and GPU selection are unchanged. It is our build and not a release of Darner's: Darner's authors did not
 make it, do not sponsor or endorse it and do not answer for it. Its problems are reported to us. It makes the game's
 programs on the player's PC from the player's own copy of the game, and has no file of a game in it.
 
 **Its source (GPL-3.0, section 6).** The complete corresponding source of that file, with those changes, comes with
 every release of ours that has the file, as `Suspect-Native-<version>-source.zip`. The changes alone are
-`native/vibration.patch`, `native/identity.patch`, `native/switches.py` and `native/names.py` in this program's source, and Darner's own source is at https://git.gtahub.st/TrustNo1/Darner
-(tag `v2026.12.25.01`). How to build it is in `scripts/build-native.ps1`.
+`native/vibration.patch`, `native/identity.patch`, `native/arc-a750-probe.patch`, `native/switches.py` and `native/names.py` in this program's source. The Arc A750 probe patch adds diagnostics to the isolated Native card check and emits them only for the matching adapter; Darner's source is at https://git.gtahub.st/TrustNo1/Darner
+(base tag `v2026.12.25.01`, with selected card-probe diagnostics from `v2026.12.27.01`). How to build it is in `scripts/build-native.ps1`.
 
 **Its licence and credits.** Darner's `LICENSE`, `NOTICE.md`, `CREDITS.md` and `THIRD-PARTY-NOTICES.md`, and the
 `LICENSE` and `THIRD-PARTY.md` of the TrueKeys in it, go with the file word for word (the build puts them in

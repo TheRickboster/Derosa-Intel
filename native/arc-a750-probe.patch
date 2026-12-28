@@ -1,0 +1,154 @@
+diff --git a/apps/darner/Cargo.toml b/apps/darner/Cargo.toml
+index 1d5a0ad..2b941f0 100644
+--- a/apps/darner/Cargo.toml
++++ b/apps/darner/Cargo.toml
+@@ -29 +29 @@ tracing.workspace = true
+-windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Media_Audio", "Win32_Security", "Win32_Graphics_Gdi", "Win32_Graphics_GdiPlus", "Win32_UI_Controls_Dialogs", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Pipes", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
++windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Media_Audio", "Win32_Security", "Win32_Graphics_Gdi", "Win32_Graphics_GdiPlus", "Win32_UI_Controls_Dialogs", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_Diagnostics_Debug", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Pipes", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+diff --git a/apps/darner/src/native.rs b/apps/darner/src/native.rs
+index 3f103b8..7604d36 100644
+--- a/apps/darner/src/native.rs
++++ b/apps/darner/src/native.rs
+@@ -399,0 +400 @@ pub(crate) fn helper() -> Option<i32> {
++            card::say_where_it_crashes();
+diff --git a/apps/darner/src/native/card.rs b/apps/darner/src/native/card.rs
+index 9b11013..937f469 100644
+--- a/apps/darner/src/native/card.rs
++++ b/apps/darner/src/native/card.rs
+@@ -16,0 +17,5 @@ const CANNOT: &str = "no card: ";
++/// What it says on the way, for a crash before the answer: the card it asks now, a card that cannot do all of it, and where it crashed.
++const ASKS: &str = "asks: ";
++const REFUSED: &str = "refused: ";
++const CAPABILITIES: &str = "capabilities: ";
++const FAULT: &str = "fault: ";
+@@ -68 +73,51 @@ fn once(cvv: bool) -> Result<Result<String>> {
+-    read(&said).with_context(|| format!("the graphics card could not be asked ({ended})"))
++    for line in said.lines().filter(|line| [ASKS, REFUSED, CAPABILITIES, FAULT].iter().any(|prefix| line.starts_with(prefix))) {
++        println!("native {line}");
++    }
++    read(&said).with_context(|| format!("the graphics card could not be asked ({ended}){}", until(&said)))
++}
++
++/// How far it came without an answer: the card that was being asked, the file it crashed in, and what the cards before that lack.
++fn until(said: &str) -> String {
++    let all = |what: &str| said.lines().filter_map(|line| line.strip_prefix(what)).map(str::trim).collect::<Vec<_>>();
++    let (asked, refused, fault) = (all(ASKS), all(REFUSED), all(FAULT));
++    let mut far = String::new();
++    if asked.len() > refused.len() {
++        far += &format!(": {}", asked[asked.len() - 1]);
++    }
++    if let Some(fault) = fault.first() {
++        far += &format!(", in {fault}");
++    }
++    if !refused.is_empty() {
++        far += &format!(" ({})", refused.join("; "));
++    }
++    far
++}
++
++/// Has the place of a crash in this process said ([`FAULT`]): most often it is the driver's, or another program's file beside `darner.exe`.
++pub(super) fn say_where_it_crashes() {
++    if !has_arc_a750() {
++        return;
++    }
++    use windows_sys::Win32::System::Diagnostics::Debug::{EXCEPTION_POINTERS, SetUnhandledExceptionFilter};
++    unsafe extern "system" fn crashed(all: *const EXCEPTION_POINTERS) -> i32 {
++        // SAFETY: Windows' own description of the crash.
++        let at = unsafe { (*(*all).ExceptionRecord).ExceptionAddress } as usize;
++        println!("{FAULT}{}", darner_loader::locate(at));
++        // (Windows writes it down as it does any other.)
++        0
++    }
++    // SAFETY: a function that is always there.
++    unsafe { SetUnhandledExceptionFilter(Some(crashed)) };
++}
++
++/// Do not change crash reporting on PCs without an Intel Arc A750.
++fn has_arc_a750() -> bool {
++    let Ok(factory) = (unsafe { CreateDXGIFactory1::<IDXGIFactory1>() }) else { return false };
++    for i in 0.. {
++        let Ok(adapter) = factory.EnumAdapters1(i) else { break };
++        let Ok(desc) = adapter.GetDesc1() else { continue };
++        if is_arc_a750(desc.VendorId, desc.DeviceId) {
++            return true;
++        }
++    }
++    false
+@@ -181,0 +237,26 @@ impl Can {
++/// Which Direct3D runtime this process has, once there is a device: the one Darner carries, or Windows' own.
++fn runtime() -> String {
++    use std::os::windows::ffi::OsStringExt;
++    use windows_sys::Win32::System::LibraryLoader::{GetModuleFileNameW, GetModuleHandleW};
++    const NAME: &[u16] = &[b'D' as u16, b'3' as u16, b'D' as u16, b'1' as u16, b'2' as u16, b'C' as u16, b'o' as u16, b'r' as u16, b'e' as u16, 0];
++    let mut path = [0u16; 1024];
++    // SAFETY: a name that ends in nought, and room of the size it is told.
++    let long = unsafe {
++        let core = GetModuleHandleW(NAME.as_ptr());
++        if core.is_null() { 0 } else { GetModuleFileNameW(core, path.as_mut_ptr(), path.len() as u32) }
++    };
++    if long == 0 {
++        return "Direct3D runtime not known".into();
++    }
++    let file = std::path::PathBuf::from(std::ffi::OsString::from_wide(&path[..long as usize]));
++    match std::fs::read(file).ok().and_then(|core| crate::agility::agility_version(&core)) {
++        Some(version) => format!("Direct3D runtime 1.{version}"),
++        None => "Windows' own Direct3D runtime".into(),
++    }
++}
++
++/// Keep the additional probe details on the Arc A750 path only.
++fn is_arc_a750(vendor: u32, device: u32) -> bool {
++    vendor == 0x8086 && device == 0x56A1
++}
++
+@@ -194,0 +276,4 @@ fn find() -> Result<String, String> {
++            let arc_a750 = is_arc_a750(said.VendorId, said.DeviceId);
++            if arc_a750 {
++                println!("{ASKS}{name}");
++            }
+@@ -198 +283,11 @@ fn find() -> Result<String, String> {
+-                refused.push(format!("{name} makes no Direct3D 12 device"));
++                let why = if arc_a750 {
++                    let driver = card.CheckInterfaceSupport(&IDXGIDevice::IID).unwrap_or(0) as u64;
++                    let version = (0..4).rev().map(|i| (driver >> (16 * i) & 0xffff).to_string()).collect::<Vec<_>>().join(".");
++                    format!("{name}, driver {version}, {}, makes no Direct3D 12 device", runtime())
++                } else {
++                    format!("{name} makes no Direct3D 12 device")
++                };
++                if arc_a750 {
++                    println!("{REFUSED}{why}");
++                }
++                refused.push(why);
+@@ -202,0 +298,6 @@ fn find() -> Result<String, String> {
++            let driver = if arc_a750 || lacks.is_empty() { card.CheckInterfaceSupport(&IDXGIDevice::IID).unwrap_or(0) as u64 } else { 0 };
++            let version: Vec<_> = (0..4).rev().map(|i| (driver >> (16 * i) & 0xffff).to_string()).collect();
++            if arc_a750 {
++                let model = if can.model == 0 { "unknown".to_string() } else { format!("{}.{}", can.model >> 4, can.model & 0xf) };
++                println!("{CAPABILITIES}{name}; driver {}; D3D FL >=12_0; SM {model}; binding tier {}; tiled resources tier {}; mesh tier {}; enhanced barriers {}; DXR tier {}; GPU upload heap / ReBAR {}; {}", version.join("."), can.binding, can.tiles, can.mesh, can.barriers, can.rays, can.in_place, runtime());
++            }
+@@ -204,2 +304,0 @@ fn find() -> Result<String, String> {
+-                let driver = card.CheckInterfaceSupport(&IDXGIDevice::IID).unwrap_or(0) as u64;
+-                let version: Vec<_> = (0..4).rev().map(|i| (driver >> (16 * i) & 0xffff).to_string()).collect();
+@@ -209 +308,10 @@ fn find() -> Result<String, String> {
+-            refused.push(format!("{name} lacks {}", lacks.join(", ")));
++            // (With the driver's version and Direct3D's: either may lack what the card can do.)
++            let why = if arc_a750 {
++                format!("{name}, driver {}, {}, lacks {}", version.join("."), runtime(), lacks.join(", "))
++            } else {
++                format!("{name} lacks {}", lacks.join(", "))
++            };
++            if arc_a750 {
++                println!("{REFUSED}{why}");
++            }
++            refused.push(why);
+@@ -253,0 +362,10 @@ mod tests {
++
++    #[test]
++    fn a_crash_says_which_card_was_asked_and_in_which_file() {
++        assert!(is_arc_a750(0x8086, 0x56A1));
++        assert!(!is_arc_a750(0x8086, 0x56A0));
++        assert!(!is_arc_a750(0x1002, 0x56A1));
++        assert_eq!(until("asks: Card 1\r\nrefused: Card 1 lacks mesh shaders\r\nasks: Card 2\r\nfault: driver.dll+0x12\r\n"), ": Card 2, in driver.dll+0x12 (Card 1 lacks mesh shaders)");
++        assert_eq!(until("asks: Card 1\nfault: driver.dll+0x12\n"), ": Card 1, in driver.dll+0x12");
++        assert_eq!([until("fault: beside.dll+0x12\n"), until("")], [", in beside.dll+0x12", ""]);
++    }
