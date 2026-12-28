@@ -233,6 +233,26 @@ pub fn text(launcher: &str, pc: &crate::gpu::Pc, s: Option<&crate::sessions::Ses
     let card = pc.card_for(native).or(pc.card.as_ref()).or(pc.native_card.as_ref()).cloned().unwrap_or_default();
     t += &format!("## Version / Versión\n- Suspect {} (launcher {launcher})\n\n", s.map_or("-", |s| s.engine.as_str()));
     t += &format!("## PC / Equipo\n- GPU and driver / GPU y driver: {} {} ({} MB VRAM), driver {}\n", card.name, card.arch_name, card.vram_mb, card.driver);
+    if let Some(c) = pc.native_card.as_ref() {
+        let yes_no = |yes| if yes { "yes" } else { "no" };
+        let known = |value: u32| if value == 0 { "unknown".to_string() } else { value.to_string() };
+        let level = if c.feature_level.is_empty() { "unknown" } else { c.feature_level };
+        let shader = if c.shader_model.is_empty() { "unknown" } else { c.shader_model.as_str() };
+        let barriers = c.enhanced_barriers.map_or("unknown", yes_no);
+        let dxr = if !c.feature_level_12 {
+            "unknown"
+        } else {
+            match c.ray_tracing {
+                0 => "off",
+                10 => "1.0",
+                11 => "1.1",
+                12 => "1.2",
+                _ => "unknown",
+            }
+        };
+        let (mesh, upload) = if c.feature_level_12 { (yes_no(c.mesh_shaders), yes_no(c.rebar)) } else { ("unknown", "unknown") };
+        t += &format!("- Native GPU candidate / Candidata Native: {}; verdict {}; driver {} (Windows {}); D3D FL {}; SM {}; mesh shaders {}; binding tier {}; tiled resources tier {}; enhanced barriers {}; DXR {}; GPU upload heap / ReBAR {}\n", c.name, pc.features.native, if c.driver.is_empty() { "unknown" } else { c.driver.as_str() }, if c.driver_windows.is_empty() { "unknown" } else { c.driver_windows.as_str() }, level, shader, mesh, known(c.binding_tier), known(c.tiled_tier), barriers, dxr, upload);
+    }
     t += &format!("- CPU (cores/threads): {} ({}/{})\n- RAM / VRAM: {} MB / {} MB\n", pc.cpu, pc.cores, pc.threads, pc.ram_mb, card.vram_mb);
     t += &format!("- Windows build: {}\n- Monitor: {}x{} @ {} Hz\n\n", pc.windows, pc.width, pc.height, pc.refresh);
     let Some(s) = s else {
@@ -276,6 +296,35 @@ pub fn secrets(home: &crate::home::Home, game_dir: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_readable_report_names_native_gpu_capabilities() {
+        use crate::gpu::{verdicts, Card};
+        let card = Card {
+            name: "Intel Arc A750".into(),
+            driver: "32.0.101.9261".into(),
+            driver_windows: "32.0.101.9261".into(),
+            feature_level_12: true,
+            feature_level: "12_2",
+            mesh_shaders: true,
+            ray_tracing: 11,
+            shader_model: "6.8".into(),
+            sm: 0x68,
+            binding_tier: 3,
+            tiled_tier: 3,
+            enhanced_barriers: Some(true),
+            rebar: true,
+            ..Card::default()
+        };
+        let pc = crate::gpu::Pc {
+            native_card: Some(card.clone()),
+            features: verdicts(None, Some(&card), None),
+            ..crate::gpu::Pc::default()
+        };
+        let text = text("test", &pc, None, &[]);
+        assert!(text.contains("Native GPU candidate / Candidata Native: Intel Arc A750; verdict ok; driver 32.0.101.9261"), "{text}");
+        assert!(text.contains("D3D FL 12_2; SM 6.8; mesh shaders yes; binding tier 3; tiled resources tier 3; enhanced barriers yes; DXR 1.1; GPU upload heap / ReBAR yes"), "{text}");
+    }
 
     #[test]
     fn crash_excerpt_ignores_session_history_but_keeps_log_evidence() {
