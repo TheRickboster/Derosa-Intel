@@ -14,10 +14,12 @@ fn main() {
         println!("cargo:rerun-if-changed={path}");
     }
 
+    // America's Launcher already selected the stable toolchain for its outer
+    // `cargo +stable ...` command. CARGO here may be the real cargo.exe, which
+    // does not accept rustup's `+toolchain` selector.
     let cargo = std::env::var_os("CARGO").map(PathBuf::from).unwrap_or_else(|| "cargo".into());
     let target = repo.join("target").join("americas-engine");
     let status = Command::new(cargo)
-        .arg("+stable-x86_64-pc-windows-msvc")
         .arg("build")
         .arg("--release")
         .arg("--locked")
