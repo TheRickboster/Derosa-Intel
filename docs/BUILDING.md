@@ -35,6 +35,8 @@ For a ready-to-play package, follow [Installation](INSTALLATION.md). These instr
 
 Use a clean checkout. The scripts use the Git commit for build metadata. If you extracted a source ZIP, initialize Git in a clean source-only folder and commit the source before building. Run these commands from the repository root in PowerShell 7.
 
+America's Launcher 3 Custom Runners call `cargo build --release --workspace` at the repository root and expect `target\release\victory.exe`. The root Cargo manifest provides that entry point: it builds the locked engine workspace under `engine\Cargo.toml`, then the small `victory.exe` forwarder passes launch arguments to `victory-suspect.exe`. The normal engine build scripts below remain the supported way to create a packaged release.
+
 ```powershell
 pwsh -File .\scripts\build-engine.ps1
 $env:RUSTUP_TOOLCHAIN = '1.98.1'

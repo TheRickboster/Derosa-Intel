@@ -1,0 +1,19 @@
+# Americas Launcher v3 Custom Runner compatibility.
+# The launcher runs `cargo build --release --workspace` at the repository root
+# and expects `target/release/victory.exe`. This facade builds the real engine
+# workspace with its existing lockfile and forwards the launch arguments.
+[package]
+name = "suspect-americas-runner"
+version = "3.0.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+build = "americas_runner_build.rs"
+
+[workspace]
+members = ["."]
+resolver = "3"
+
+[[bin]]
+name = "victory"
+path = "americas_runner.rs"
